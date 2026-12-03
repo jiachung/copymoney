@@ -358,18 +358,26 @@ class TechnicalAnalyzer:
 
     @staticmethod
     def check_daily_trend(sma_5_d: Optional[float], sma_20_d: Optional[float],
-                          current_price: float) -> Tuple[bool, str]:
-        """일봉 추세 확인: 정배열(5>20) + 종가 ≥ 5일선 근처"""
+                          current_price: float,
+                          prev_sma_5_d: Optional[float] = None) -> Tuple[bool, str]:
+        """일봉 추세 확인: 정배열(5>20) + 종가 ≥ 5일선 근처.
+        2026-12-03 추가: 골든크로스 임박 (5D ≥ 20D×0.98 + 5D 상승 중) 포착 — 저장용."""
         if sma_5_d is None or sma_20_d is None:
             return False, "일봉_데이터부족"
-        if sma_5_d <= sma_20_d:
-            return False, "일봉_역배열"
-        if current_price > sma_5_d:
-            distance = (current_price - sma_5_d) / sma_5_d * 100
-            return True, f"정배열_{distance:.1f}%"
-        if current_price >= sma_5_d * 0.98:
-            return True, "정배열_근처"
-        return False, "일봉_약세"
+        # 완벽 정배열
+        if sma_5_d > sma_20_d:
+            if current_price > sma_5_d:
+                distance = (current_price - sma_5_d) / sma_5_d * 100
+                return True, f"정배열_{distance:.1f}%"
+            if current_price >= sma_5_d * 0.98:
+                return True, "정배열_근처"
+            return False, "일봉_약세"
+        # 골든크로스 임박 (5D ≥ 20D×0.98 + 5D 상승 중 + 종가 > 5D)
+        if (prev_sma_5_d is not None and sma_5_d >= sma_20_d * 0.98
+            and sma_5_d > prev_sma_5_d and current_price > sma_5_d):
+            gap_20 = (sma_5_d - sma_20_d) / sma_20_d * 100  # 음수 (미도달 거리)
+            return True, f"임박_정배열_{gap_20:+.1f}%"
+        return False, "일봉_역배열"
 
     @staticmethod
     def calculate_key_levels(candles_daily: List[Dict], current_price: float,
@@ -434,7 +442,9 @@ class StockScreener:
 
                 # 일봉
                 closes_daily = [c["close"] for c in candles_daily]
-                sma_5_d = self.analyzer.calculate_sma(closes_daily, 5)[-1]
+                sma_5_d_series = self.analyzer.calculate_sma(closes_daily, 5)
+                sma_5_d = sma_5_d_series[-1]
+                sma_5_d_prev = sma_5_d_series[-2] if len(sma_5_d_series) >= 2 else None
                 sma_20_d = self.analyzer.calculate_sma(closes_daily, 20)[-1]
                 sma_60_d = self.analyzer.calculate_sma(closes_daily, 60)[-1]
 
@@ -449,9 +459,9 @@ class StockScreener:
                 if not weekly_ok:
                     continue
 
-                # STEP 2: 일봉
+                # STEP 2: 일봉 (정배열 or 임박)
                 daily_ok, daily_signal = self.analyzer.check_daily_trend(
-                    sma_5_d, sma_20_d, current_price
+                    sma_5_d, sma_20_d, current_price, prev_sma_5_d=sma_5_d_prev
                 )
                 if not daily_ok:
                     continue
@@ -563,6 +573,11 @@ class TelegramNotifier:
     def _tier_prefix(grade: int) -> str:
         return {4: "🏆", 3: "🥇", 2: "🥈"}.get(grade, "📌")
 
+    @staticmethod
+    def _is_imminent(s: Dict) -> bool:
+        """임박 신호 판정: daily_signal 이 '임박_정배열_XX%' 형식."""
+        return "임박" in (s.get("daily_signal") or "")
+
     def send_signals(self, signals: List[Dict], regime: Optional[Dict] = None):
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         regime_block = self._format_regime_block(regime)
@@ -570,42 +585,72 @@ class TelegramNotifier:
             self._send_message(f"📊 {now}\n{regime_block}신호 없음")
             return
 
-        # 티어 점수 계산 + 티어 desc, 강도 desc 순 정렬
-        for s in signals:
+        # 임박 신호는 별도 분리 (매수 대상 X, 알림만)
+        imminent = [s for s in signals if self._is_imminent(s)]
+        confirmed = [s for s in signals if not self._is_imminent(s)]
+
+        # 확정 신호 티어 점수 계산 + 정렬
+        for s in confirmed:
             s["_grade"] = self._grade_signal(s)
-        signals_sorted = sorted(
-            signals,
-            key=lambda x: (x["_grade"], x.get("signal_strength", 0)),
-            reverse=True,
-        )
+        confirmed.sort(key=lambda x: (x["_grade"], x.get("signal_strength", 0)), reverse=True)
 
         # 티어별 개수
         from collections import Counter
-        tier_counts = Counter(s["_grade"] for s in signals_sorted)
+        tier_counts = Counter(s["_grade"] for s in confirmed)
         tier_summary_parts = []
         for g in (4, 3, 2, 1, 0):
             if tier_counts.get(g):
                 tier_summary_parts.append(f"{self._tier_prefix(g)}{tier_counts[g]}")
+        if imminent:
+            tier_summary_parts.append(f"📍{len(imminent)}")
         tier_summary = " · ".join(tier_summary_parts)
 
         header = (
-            f"🚨 상승초기 종목 ({len(signals_sorted)}개)  {tier_summary}\n"
+            f"🚨 상승초기 종목 ({len(confirmed)}개 + 📍{len(imminent)}임박)  {tier_summary}\n"
             f"⏰ {now}\n"
             f"{regime_block}"
-            f"<i>티어: 🏆검증된Best / 🥇우수 / 🥈양호 / 📌기본</i>\n"
+            f"<i>티어: 🏆검증된Best / 🥇우수 / 🥈양호 / 📌기본 / 📍골든크로스 임박(매수X 관찰용)</i>\n"
             + "=" * 30 + "\n\n"
         )
         buf = header
 
-        for sig in signals_sorted:
+        # 1) 확정 신호 (정배열)
+        for sig in confirmed:
             block = self._format_signal(sig)
             if len(buf) + len(block) > self.MAX_LEN:
                 self._send_message(buf)
                 buf = ""
             buf += block
 
+        # 2) 임박 신호 (매수X, 간단 표시)
+        if imminent:
+            if len(buf) + 200 > self.MAX_LEN:
+                self._send_message(buf)
+                buf = ""
+            buf += "\n" + "=" * 30 + "\n"
+            buf += f"📍 <b>골든크로스 임박 ({len(imminent)}개)</b> — 관찰용, 매수 X\n"
+            buf += "<i>5D 선이 20D 선 직전 1-2% 근접. 2~3일 내 정배열 전환 가능성.</i>\n\n"
+            for sig in imminent:
+                block = self._format_imminent(sig)
+                if len(buf) + len(block) > self.MAX_LEN:
+                    self._send_message(buf)
+                    buf = ""
+                buf += block
+
         if buf:
             self._send_message(buf)
+
+    @staticmethod
+    def _format_imminent(s: Dict) -> str:
+        """임박 신호 간단 포맷 (매수 대상 아니라 1-2줄로 축약)."""
+        daily = s.get('daily_signal', '').replace('_', ' ')
+        weekly = s.get('weekly_signal', '').replace('주봉_', '').replace('_', ' ')
+        price = s.get('current_price', 0)
+        vwap_gap = s.get('price_vs_vwap', 0)
+        return (
+            f"📍 <b>{s['name']}</b> ({s['code']}) ⭐{s.get('signal_strength',3)}\n"
+            f"  현재 {price:,}원 • {daily} • 주 {weekly} • VWAP {vwap_gap:+.1f}%\n\n"
+        )
 
     @staticmethod
     def _format_signal(s: Dict) -> str:

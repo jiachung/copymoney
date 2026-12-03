@@ -78,6 +78,9 @@ def load_candidates(db_path: str, today: str | None = None,
             w = s["weekly_gap_pct"]
             if w is not None and w > max_weekly_gap_pct:
                 return False
+        # 2026-12-03: 골든크로스 "임박" 신호는 매수 대상 X (알림/관찰만)
+        if "임박" in (s.get("daily_signal") or ""):
+            return False
         return True
 
     passed = [s for s in graded if _ok(s)]
