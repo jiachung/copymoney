@@ -699,8 +699,8 @@ def main():
     # 두 임계값 분리:
     #   STORE = DB 저장 (분석용 데이터 수집, 넓게 설정)
     #   ALERT = Telegram 발송 (알림 노이즈 통제, 좁게 설정)
-    # ALERT 미지정 시 MAX_5D_GAP_PCT 호환성 유지, 그래도 없으면 STORE 와 동일
-    max_5d_store = float(os.getenv("MAX_5D_GAP_PCT_STORE", "10.0"))
+    # 2026-12-03: 10 → 20 상향 (LS Electric, 삼성전기 같은 V자 반등 종목 저장 위함)
+    max_5d_store = float(os.getenv("MAX_5D_GAP_PCT_STORE", "20.0"))
     max_5d_alert = float(os.getenv("MAX_5D_GAP_PCT_ALERT",
                                    os.getenv("MAX_5D_GAP_PCT", "5.0")))
     max_vwap = float(os.getenv("MAX_VWAP_GAP_PCT", "5.0"))
