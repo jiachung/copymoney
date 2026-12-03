@@ -28,7 +28,7 @@ from buy_bot.notifier import notify
 from buy_bot.signals import load_candidates
 from buy_bot.storage import (
     active_holdings, active_positions, count_today, has_order_today,
-    init_db, insert_order, mark_sold,
+    import_manual_sells, init_db, insert_order, mark_sold,
 )
 
 
@@ -200,6 +200,25 @@ def main() -> None:
     today = date.today().isoformat()
     now = datetime.now()
     _log(f"봇 시작 — {today} {now.strftime('%H:%M')} (TRADE_MODE=paper)")
+
+    # 0a) Telegram 매도 명령 폴링 (/sold 066570 85000 ...)
+    try:
+        from buy_bot.telegram_polling import poll_sell_commands
+        n = poll_sell_commands(cfg.TELEGRAM_BOT_TOKEN, cfg.TELEGRAM_CHAT_ID, cfg.ORDERS_DB_PATH)
+        if n:
+            _log(f"[tg-poll] {n}건 Telegram 매도 명령 처리")
+    except Exception as e:
+        _log(f"[tg-poll] 폴링 실패 (계속 진행): {e}")
+
+    # 0b) 수동 매도 기록 반영 (manual_sells.txt → orders.db)
+    try:
+        applied = import_manual_sells(cfg.ORDERS_DB_PATH, cfg.MANUAL_SELLS_PATH)
+        if applied:
+            _log(f"[manual-sell] {len(applied)}건 신규 반영")
+            for a in applied:
+                _log(f"  {a['code']} {a['name']} @ {a['sold_price']:,} ({a['note']})")
+    except Exception as e:
+        _log(f"[manual-sell] 처리 실패 (계속 진행): {e}")
 
     # 1) 매도 로직 (손절 체크) — 매수 전에 먼저 실행 (포지션 정리 후 매수)
     try:

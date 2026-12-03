@@ -54,9 +54,10 @@ BOT_STOP_LOSS_PCT      = float(os.getenv("BOT_STOP_LOSS_PCT", "7.0"))
 BOT_BUY_CUTOFF_HHMM    = os.getenv("BOT_BUY_CUTOFF_HHMM", "15:00")
 
 # ── 경로 (same-repo 접근) ────────────────────────────
-REPO_ROOT       = Path(__file__).parent.parent
-SIGNALS_DB_PATH = str(REPO_ROOT / "data" / "signals.db")
-ORDERS_DB_PATH  = Path(__file__).parent / "data" / "orders.db"
+REPO_ROOT          = Path(__file__).parent.parent
+SIGNALS_DB_PATH    = str(REPO_ROOT / "data" / "signals.db")
+ORDERS_DB_PATH     = Path(__file__).parent / "data" / "orders.db"
+MANUAL_SELLS_PATH  = Path(__file__).parent / "manual_sells.txt"
 
 
 def validate() -> None:

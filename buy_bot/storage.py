@@ -119,6 +119,57 @@ def mark_sold(db_path: Path, order_id: int, *, sold_at: str, sold_price: int,
         )
 
 
+def import_manual_sells(db_path: Path, manual_sells_path: Path) -> list[dict]:
+    """buy_bot/manual_sells.txt 파싱 → 아직 반영 안 된 라인만 orders.db 에 적용.
+
+    Returns: 신규 반영된 매도 리스트 [{code, name, sold_at, sold_price, sold_shares, note}]
+    """
+    if not manual_sells_path.exists():
+        return []
+
+    applied = []
+    with _conn(db_path) as con:
+        for line in manual_sells_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) < 5:
+                continue
+            code, sold_date, sold_time, sold_price, sold_shares = parts[:5]
+            note = parts[5] if len(parts) >= 6 else "MANUAL"
+            try:
+                sold_price = int(sold_price)
+                sold_shares = int(sold_shares)
+            except ValueError:
+                continue
+
+            sold_at = f"{sold_date} {sold_time}:00"
+
+            # 매칭: code 같고 아직 sold_at 비어있는 가장 오래된 매수 주문
+            row = con.execute(
+                "SELECT id, name FROM orders "
+                "WHERE code = ? AND status = 'SUBMITTED' AND sold_at IS NULL "
+                "ORDER BY submitted_at LIMIT 1",
+                (code,)
+            ).fetchone()
+            if not row:
+                continue  # 매칭 대상 없음 (이미 반영됐거나 매수 안됨)
+
+            con.execute(
+                "UPDATE orders SET sold_at = ?, sold_price = ?, sold_shares = ?, "
+                "       sold_reason = ? WHERE id = ?",
+                (sold_at, sold_price, sold_shares, note[:200], row["id"])
+            )
+            applied.append({
+                "code": code, "name": row["name"],
+                "sold_at": sold_at, "sold_price": sold_price,
+                "sold_shares": sold_shares, "note": note,
+            })
+        con.commit()
+    return applied
+
+
 def insert_order(db_path: Path, *, submitted_at: str, code: str, name: str,
                  signal_run_at: str, order_price: int, order_shares: int,
                  kis_order_no: str | None, status: str,
