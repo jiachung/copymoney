@@ -540,7 +540,7 @@ class TelegramNotifier:
         advice_map = {
             "bull":       "✅ 평상시 매수 OK (🥇 이상)",
             "correction": "⚠️ 하락 중이지만 매수 기회 — 🏆 Best 4/4 만",
-            "neutral":    "⚠️ 방향 불명 — 🏆 Best 4/4 만",
+            "neutral":    "⚡ 반등 초기 — 🥇 이상 매수 허용 (완화)",
             "bear":       "🚨 폭락장 — 🏆 만 매수 + <b>보유 포지션 축소/손절 검토</b>",
             "unknown":    "ℹ️ 지수 데이터 부족, 참고용",
         }

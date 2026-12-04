@@ -95,10 +95,10 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
     trend = (sma_20_now - sma_20_past) / sma_20_past * 100 if sma_20_past else 0.0
 
     # 분류 — 4단계 (bull / neutral / correction / bear)
-    # 매트릭스 (2026-11-27 Option X1, 안전):
-    #   🔴 bear       (gap ≤ -10% 또는 모멘텀 ≤ -5%)  → 🏆만 (전면중단 X, 폭락장서도 베스트)
-    #   🟠 correction (gap -5~-1% 또는 모멘텀 -3~-1%) → 🏆만 (조정장서도 베스트)
-    #   🟡 neutral    (방향 불명)                       → 🏆만 (보수적)
+    # 매트릭스 (2026-12-04, X1→X1.5 조정):
+    #   🔴 bear       (gap ≤ -10% 또는 모멘텀 ≤ -5%)  → 🏆만 (심각 폭락장)
+    #   🟠 correction (gap -5~-1% 또는 모멘텀 -3~-1%) → 🏆만 (조정장)
+    #   🟡 neutral    (방향 불명 — 애매)                → 🥇 이상 (완화, 반등 초기 포착) ★
     #   🟢 bull       (gap ≥+1% 또는 모멘텀 > 0)      → 🥇 이상 (평상시)
     if gap <= -10.0 or trend <= -5.0:
         code = "bear"
@@ -125,9 +125,9 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
         code = "neutral"
         label = "🟡 혼조"
         comment = (f"{name} {current:,.1f} ({gap:+.2f}% vs 20MA, 20MA {trend:+.2f}%). "
-                   f"방향성 불명 → 🏆 Best 4/4 만 매수 권장.")
+                   f"방향성 애매 — 반등 초기일 수도. 🥇 이상 매수 허용 (완화).")
         allow_buy = True
-        min_grade = 4  # 🏆만
+        min_grade = 3  # 🥇 이상 (X1.5: 2026-12-04 완화)
 
     return {
         "code": code, "label": label, "comment": comment,
