@@ -61,6 +61,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add buy_bot/data/orders.db
+          # telegram_offset.json 도 함께 커밋 — 사라지면 과거 /sold 가 재처리되어
+          # "매칭 안됨" 알림이 반복된다.
+          if [ -f buy_bot/data/telegram_offset.json ]; then
+            git add buy_bot/data/telegram_offset.json
+          fi
+          # 아침 리포트 1회 발송 상태 파일.
+          if [ -f buy_bot/data/morning_sent.txt ]; then
+            git add buy_bot/data/morning_sent.txt
+          fi
           if git diff --cached --quiet; then
             echo "변경사항 없음, 커밋 스킵"
             exit 0

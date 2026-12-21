@@ -15,9 +15,10 @@ stock_signals.json
 alert_state.json
 *.log
 
-# Buy bot — orders.db는 커밋 유지, 토큰 캐시 + telegram offset은 제외
+# Buy bot — orders.db / telegram_offset.json 은 커밋 유지, 토큰 캐시만 제외.
+# telegram_offset: GH Actions fresh checkout 마다 사라지면 과거 /sold 재처리로
+# "매칭 안됨" 알림이 반복됨. 반드시 커밋.
 buy_bot/data/kis_token.json
-buy_bot/data/telegram_offset.json
 
 # OS / Editor
 .DS_Store

@@ -171,6 +171,17 @@ def poll_sell_commands(bot_token: str, chat_id: str, orders_db: Path) -> int:
         result = _apply_sell(orders_db, code, parsed["price"],
                              parsed["shares"], f"텔레그램 {text[:100]}")
         if not result:
+            # 이미 매도 완료된 포지션이면 중복 명령(offset 유실로 인한 재처리 포함)
+            # 이므로 조용히 skip. "매칭 안됨" 알림 노이즈 방지.
+            con = sqlite3.connect(orders_db)
+            already_sold = con.execute(
+                "SELECT 1 FROM orders WHERE code = ? AND sold_at IS NOT NULL LIMIT 1",
+                (code,)
+            ).fetchone()
+            con.close()
+            if already_sold:
+                logger.info(f"[tg-poll] 중복 /sold 무시 (이미 매도됨): {code}")
+                continue
             _reply(bot_token, chat_id,
                    f"❌ {name}({code}) 매칭 안됨 (이미 매도됐거나 미보유)")
             continue
