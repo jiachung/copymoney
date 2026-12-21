@@ -64,6 +64,13 @@ BOT_STOP_LOSS_PCT      = float(os.getenv("BOT_STOP_LOSS_PCT", "7.0"))
 # 매수 금지 시각 (HH:MM). 장 마감 전 N분부터 매수 스킵. 매도는 계속 돎.
 BOT_BUY_CUTOFF_HHMM    = os.getenv("BOT_BUY_CUTOFF_HHMM", "15:00")
 
+# 분할 매도 제안 (2026-12-22 추가, Phase 2b).
+# 수익률 BOT_SPLIT_SELL_PCT % 돌파 시 BOT_SPLIT_SELL_RATIO 만큼 매도 제안 Telegram 발송.
+# 자동 매도 X — 사용자 수동 매도. 포지션당 1회만 발송 (orders.split_sell_suggested_at).
+BOT_SPLIT_SELL_ENABLED = os.getenv("BOT_SPLIT_SELL_ENABLED", "true").lower() == "true"
+BOT_SPLIT_SELL_PCT     = float(os.getenv("BOT_SPLIT_SELL_PCT", "20.0"))
+BOT_SPLIT_SELL_RATIO   = float(os.getenv("BOT_SPLIT_SELL_RATIO", "0.5"))
+
 # ── 경로 (same-repo 접근) ────────────────────────────
 REPO_ROOT          = Path(__file__).parent.parent
 SIGNALS_DB_PATH    = str(REPO_ROOT / "data" / "signals.db")

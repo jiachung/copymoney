@@ -46,6 +46,9 @@ def _migrate(con: sqlite3.Connection) -> None:
                      ("sold_reason", "TEXT"), ("sold_shares", "INTEGER")]:
         if col not in cols:
             con.execute(f"ALTER TABLE orders ADD COLUMN {col} {typ}")
+    # 분할 매도 제안 발송 기록 (중복 알림 방지)
+    if "split_sell_suggested_at" not in cols:
+        con.execute("ALTER TABLE orders ADD COLUMN split_sell_suggested_at TEXT")
 
 
 def _conn(db_path: Path) -> sqlite3.Connection:
@@ -100,7 +103,7 @@ def active_positions(db_path: Path) -> list[dict]:
     with _conn(db_path) as con:
         rows = con.execute(
             "SELECT id, code, name, order_price AS entry, order_shares AS shares, "
-            "       submitted_at, stop_loss "
+            "       submitted_at, stop_loss, split_sell_suggested_at "
             "FROM orders "
             "WHERE status IN ('SUBMITTED', 'FILLED') AND sold_at IS NULL "
             "ORDER BY submitted_at"
@@ -116,6 +119,15 @@ def mark_sold(db_path: Path, order_id: int, *, sold_at: str, sold_price: int,
             "UPDATE orders SET sold_at = ?, sold_price = ?, sold_shares = ?, "
             "       sold_reason = ? WHERE id = ?",
             (sold_at, sold_price, sold_shares, sold_reason, order_id),
+        )
+
+
+def mark_split_sell_suggested(db_path: Path, order_id: int, suggested_at: str) -> None:
+    """분할 매도 제안을 발송했음을 기록 (중복 알림 방지)."""
+    with _conn(db_path) as con:
+        con.execute(
+            "UPDATE orders SET split_sell_suggested_at = ? WHERE id = ?",
+            (suggested_at, order_id),
         )
 
 

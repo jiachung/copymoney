@@ -227,6 +227,15 @@ def main() -> None:
         _log(f"[sell] 매도 체크 전체 실패: {e}")
         notify(f"❌ [매도 체크 실패] {e}")
 
+    # 1.5) 분할 매도 제안 체크 (+X% 돌파 포지션에 N% 매도 권장 Telegram)
+    try:
+        from buy_bot.split_sell import check_and_notify as _split_sell_check
+        n = _split_sell_check(cfg, notify)
+        if n:
+            _log(f"[split-sell] {n}건 분할 매도 제안 발송")
+    except Exception as e:
+        _log(f"[split-sell] 체크 실패 (계속 진행): {e}")
+
     # 2) 매수 시간 cutoff 체크 — 15:00 이후면 매수 스킵
     if _past_buy_cutoff(now):
         _log(f"매수 금지 시각 ({cfg.BOT_BUY_CUTOFF_HHMM}) 이후 — 매수 스킵, 종료")
