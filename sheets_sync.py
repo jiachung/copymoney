@@ -202,10 +202,11 @@ def sync_orders(orders_db_path: str, webhook_url: str) -> dict:
                 row.append(v)
         rows.append(row)
 
-    headers = [label for _, label in ORDER_FIELDS]
+    # Apps Script 는 HEADERS 를 서버에서 보유 + action 파라미터로 분기.
+    # 'replace' 는 헤더 아래 전체 삭제 후 rows 를 append.
     resp = requests.post(
         webhook_url,
-        json={"sheet": "orders", "rows": rows, "mode": "replace", "headers": headers},
+        json={"sheet": "orders", "rows": rows, "action": "replace"},
         timeout=TIMEOUT_SEC,
     )
     resp.raise_for_status()
