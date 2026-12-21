@@ -357,6 +357,22 @@ def main() -> None:
 
     _log(f"매수봇 종료 — 신규 매수 {bought}건, 잔여 예수금 {cash:,.0f}원")
 
+    # 4) Google Sheets 동기화 (orders 전체 replace) — 매수/매도 기록 열람용
+    import os
+    sheets_url = os.getenv("SHEETS_WEBHOOK_URL")
+    if sheets_url:
+        try:
+            # buy_bot/ 내부 import 는 패키지 경로, sheets_sync 는 루트 모듈.
+            import sys
+            root = str(cfg.REPO_ROOT)
+            if root not in sys.path:
+                sys.path.insert(0, root)
+            from sheets_sync import sync_orders
+            result = sync_orders(str(cfg.ORDERS_DB_PATH), sheets_url)
+            _log(f"[sheets] 동기화 결과: {result}")
+        except Exception as e:
+            _log(f"[sheets] 동기화 실패 (계속 진행): {e}")
+
 
 if __name__ == "__main__":
     try:

@@ -119,3 +119,99 @@ def sync_all(db_path: str, webhook_url: str) -> dict:
         }
     finally:
         conn.close()
+
+
+# ── orders 시트: 전체 replace 모드 ─────────────────────────────────────
+# orders 는 매수 insert 후 sold_at/sold_price 가 UPDATE 되므로 synced_at
+# 증분 패턴을 못 씀. 매번 통째로 전송해 "replace" 모드로 덮어쓴다.
+# Apps Script 쪽에 mode=="replace" 처리 로직 필요 (README 참조).
+ORDER_FIELDS = [
+    ("submitted_at",  "매수일시"),
+    ("code",          "코드"),
+    ("name",          "종목명"),
+    ("status",        "상태"),
+    ("order_price",   "매수가"),
+    ("order_shares",  "수량"),
+    ("buy_cost",      "매수금액"),
+    ("stop_loss",     "손절선"),
+    ("resistance",    "저항선"),
+    ("sold_at",       "매도일시"),
+    ("sold_price",    "매도가"),
+    ("sold_shares",   "매도수량"),
+    ("sold_reason",   "매도사유"),
+    ("return_pct",    "수익률(%)"),
+    ("pnl",           "손익(원)"),
+    ("holding_days",  "보유일수"),
+    ("signal_run_at", "신호일시"),
+    ("kis_order_no",  "KIS주문번호"),
+    ("error_msg",     "에러"),
+]
+ORDER_TEXT_FIELDS = {"code", "submitted_at", "sold_at", "signal_run_at", "kis_order_no"}
+
+
+def _enrich_order(d: dict) -> dict:
+    """계산 필드(수익률, 손익, 보유일수, 매수금액) 추가."""
+    entry = d.get("order_price")
+    shares = d.get("order_shares")
+    sold = d.get("sold_price")
+    sold_sh = d.get("sold_shares") or shares
+
+    d["buy_cost"] = (entry or 0) * (shares or 0) if entry and shares else ""
+
+    if entry and sold:
+        d["return_pct"] = round((sold - entry) / entry * 100, 2)
+        d["pnl"] = (sold - entry) * (sold_sh or 0)
+    else:
+        d["return_pct"] = ""
+        d["pnl"] = ""
+
+    sub = (d.get("submitted_at") or "")[:10]
+    end = (d.get("sold_at") or datetime.now().strftime("%Y-%m-%d"))[:10]
+    try:
+        sub_d = datetime.strptime(sub, "%Y-%m-%d")
+        end_d = datetime.strptime(end, "%Y-%m-%d")
+        d["holding_days"] = (end_d - sub_d).days
+    except Exception:
+        d["holding_days"] = ""
+    return d
+
+
+def sync_orders(orders_db_path: str, webhook_url: str) -> dict:
+    """orders 테이블 전체를 Sheets 'orders' 탭에 replace 모드로 전송."""
+    if not webhook_url:
+        return {"skipped": "webhook URL 없음"}
+
+    conn = sqlite3.connect(orders_db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        raw = conn.execute("SELECT * FROM orders ORDER BY submitted_at").fetchall()
+    finally:
+        conn.close()
+
+    rows = []
+    for r in raw:
+        d = _enrich_order(dict(r))
+        row = []
+        for field, _label in ORDER_FIELDS:
+            v = d.get(field)
+            if v is None:
+                row.append("")
+            elif field in ORDER_TEXT_FIELDS:
+                row.append("'" + str(v))
+            else:
+                row.append(v)
+        rows.append(row)
+
+    headers = [label for _, label in ORDER_FIELDS]
+    resp = requests.post(
+        webhook_url,
+        json={"sheet": "orders", "rows": rows, "mode": "replace", "headers": headers},
+        timeout=TIMEOUT_SEC,
+    )
+    resp.raise_for_status()
+    result = resp.json()
+    if not result.get("ok"):
+        raise RuntimeError(f"Sheets 응답 실패: {result}")
+
+    logger.info(f"[sheets] orders {len(rows)}건 replace 동기화 완료")
+    return {"orders_replaced": len(rows)}
