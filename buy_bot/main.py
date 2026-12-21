@@ -233,6 +233,7 @@ def main() -> None:
         return
 
     # 지수 regime 조회 (copymoney 스크리너가 저장한 최신 스냅샷)
+    regime = None
     regime_min_grade = cfg.BOT_MIN_GRADE
     if cfg.BOT_USE_REGIME_FILTER:
         try:
@@ -311,7 +312,23 @@ def main() -> None:
 
     _log(f"예수금: {cash:,.0f}원")
 
-    daily_limit = cfg.BOT_MAX_DAILY_ORDERS - already_today
+    # 3.5) 매일 아침 보유 현황 리포트 (10:00 run 에서만 1회 발송)
+    try:
+        from buy_bot.morning_report import send_morning_report_if_needed
+        positions = active_positions(cfg.ORDERS_DB_PATH)
+        send_morning_report_if_needed(
+            notify, regime, positions, cash, cfg.MORNING_STATE_PATH
+        )
+    except Exception as e:
+        _log(f"[morning] 리포트 처리 실패 (계속 진행): {e}")
+
+    # regime별 하루 매수 제한 (2026-12-21 추가 — 12/10 꼭지 몰빵 재발 방지)
+    regime_code = regime["overall_code"] if regime else "unknown"
+    regime_daily_limit = cfg.BOT_MAX_DAILY_BY_REGIME.get(regime_code, cfg.BOT_MAX_DAILY_ORDERS)
+    effective_daily = min(cfg.BOT_MAX_DAILY_ORDERS, regime_daily_limit)
+    _log(f"regime별 하루 매수 상한: {regime_code} → {regime_daily_limit}건 (글로벌 {cfg.BOT_MAX_DAILY_ORDERS} 중 더 작은 값 적용)")
+
+    daily_limit = effective_daily - already_today
     slot_limit  = cfg.BOT_MAX_POSITIONS - len(held)
     budget_slots = min(daily_limit, slot_limit)
 

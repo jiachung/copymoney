@@ -34,7 +34,18 @@ BOT_ENABLED            = os.getenv("BOT_ENABLED", "true").lower() == "true"
 BOT_CAPITAL            = int(os.getenv("BOT_CAPITAL", "50000000"))
 BOT_PER_POSITION       = int(os.getenv("BOT_PER_POSITION", "5000000"))    # 종목당 500만원
 BOT_MAX_POSITIONS      = int(os.getenv("BOT_MAX_POSITIONS", "10"))        # 최대 10종목
-BOT_MAX_DAILY_ORDERS   = int(os.getenv("BOT_MAX_DAILY_ORDERS", "10"))     # 하루 매수 상한
+BOT_MAX_DAILY_ORDERS   = int(os.getenv("BOT_MAX_DAILY_ORDERS", "10"))     # 하루 매수 상한 (글로벌)
+
+# 2026-12-21: regime별 세분화 상한. "꼭지 몰빵" 방지.
+# 12/10 사례: 🔥 과열인데 5건 매수 → 익일 하락 → 2건 손절.
+BOT_MAX_DAILY_BY_REGIME = {
+    "bear": 1,         # 🔴 폭락장 — 보수적
+    "correction": 2,   # 🟠 조정
+    "neutral": 3,      # 🟡 혼조
+    "bull": 3,         # 🟢 강세
+    "overheated": 1,   # 🔥 과열 — 가장 신중 (꼭지 매수 방지)
+    "unknown": 3,
+}
 BOT_LIMIT_PRICE_MARGIN = float(os.getenv("BOT_LIMIT_PRICE_MARGIN", "1.002"))
 BOT_MIN_GRADE          = int(os.getenv("BOT_MIN_GRADE", "3"))
 # 주봉 5선 이격도 상한 (%): 이보다 멀면 과열로 간주해 매수 스킵.
@@ -58,6 +69,7 @@ REPO_ROOT          = Path(__file__).parent.parent
 SIGNALS_DB_PATH    = str(REPO_ROOT / "data" / "signals.db")
 ORDERS_DB_PATH     = Path(__file__).parent / "data" / "orders.db"
 MANUAL_SELLS_PATH  = Path(__file__).parent / "manual_sells.txt"
+MORNING_STATE_PATH = Path(__file__).parent / "data" / "morning_sent.txt"
 
 
 def validate() -> None:
