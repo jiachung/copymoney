@@ -1,0 +1,38 @@
+name: Workflow Failure Alert
+
+# Daily Stock Screener / Buy Bot 이 success 외 상태로 끝나면 Telegram 즉시 알림.
+# 과거 10/8~10/18 성과 계산 스크립트가 조용히 skip 됐던 재발 방지가 목적이라
+# failure 뿐 아니라 skipped / cancelled / timed_out 도 전부 잡는다.
+
+on:
+  workflow_run:
+    workflows: ["Daily Stock Screener", "Buy Bot (Paper)"]
+    types: [completed]
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    steps:
+      - name: Send Telegram alert
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT:  ${{ secrets.TELEGRAM_CHAT_ID }}
+          WF_NAME:  ${{ github.event.workflow_run.name }}
+          WF_CONC:  ${{ github.event.workflow_run.conclusion }}
+          WF_URL:   ${{ github.event.workflow_run.html_url }}
+          WF_SHA:   ${{ github.event.workflow_run.head_sha }}
+          WF_TRIG:  ${{ github.event.workflow_run.event }}
+        run: |
+          SHORT_SHA="${WF_SHA:0:7}"
+          MSG="🚨 [Workflow 비정상 종료]
+          Workflow: ${WF_NAME}
+          상태: ${WF_CONC}
+          트리거: ${WF_TRIG}
+          커밋: ${SHORT_SHA}
+
+          ${WF_URL}"
+          curl -sS --fail-with-body -X POST \
+            "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=${MSG}"
