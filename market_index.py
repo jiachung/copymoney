@@ -94,12 +94,13 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
     sma_20_past = _sma(closes[-25:-5], 20)
     trend = (sma_20_now - sma_20_past) / sma_20_past * 100 if sma_20_past else 0.0
 
-    # 분류 — 4단계 (bull / neutral / correction / bear)
-    # 매트릭스 (2026-12-04, X1→X1.5 조정):
-    #   🔴 bear       (gap ≤ -10% 또는 모멘텀 ≤ -5%)  → 🏆만 (심각 폭락장)
-    #   🟠 correction (gap -5~-1% 또는 모멘텀 -3~-1%) → 🏆만 (조정장)
-    #   🟡 neutral    (방향 불명 — 애매)                → 🥇 이상 (완화, 반등 초기 포착) ★
-    #   🟢 bull       (gap ≥+1% 또는 모멘텀 > 0)      → 🥇 이상 (평상시)
+    # 분류 — 5단계 (bull / overheated / neutral / correction / bear)
+    # 매트릭스 (2026-12-21, X2 — 과열 regime 추가):
+    #   🔴 bear       (gap ≤ -10% 또는 모멘텀 ≤ -5%)   → 🏆만 (심각 폭락장)
+    #   🟠 correction (gap -5~-1% 또는 모멘텀 -3~-1%)  → 🏆만 (조정장)
+    #   🟡 neutral    (방향 불명 — 애매)                 → 🥇 이상 (반등 초기 포착)
+    #   🟢 bull       (gap +1~+4% + 모멘텀 상향)       → 🥇 이상 (평상시)
+    #   🔥 overheated (gap ≥ +4% + 모멘텀 상향)        → 🏆만 (과열 피크, 조정 임박) ★
     if gap <= -10.0 or trend <= -5.0:
         code = "bear"
         label = "🔴 약세"
@@ -113,7 +114,14 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
         comment = (f"{name} {current:,.1f} ({gap:+.2f}% vs 20MA, 20MA {trend:+.2f}%). "
                    f"하락 중이지만 매수 기회 있음. 🏆 Best 4/4 만 매수 (안전).")
         allow_buy = True
-        min_grade = 4  # 🏆만 (X1: 안전)
+        min_grade = 4  # 🏆만
+    elif gap >= 4.0 and trend > 0:
+        code = "overheated"
+        label = "🔥 과열"
+        comment = (f"{name} {current:,.1f} ({gap:+.2f}% vs 20MA — 과열 피크). "
+                   f"조정 임박 가능성. 🏆 Best 4/4 만 매수 (과열 추격 자제).")
+        allow_buy = True
+        min_grade = 4  # 🏆만
     elif gap >= 1.0 and trend > 0:
         code = "bull"
         label = "🟢 강세"
@@ -127,7 +135,7 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
         comment = (f"{name} {current:,.1f} ({gap:+.2f}% vs 20MA, 20MA {trend:+.2f}%). "
                    f"방향성 애매 — 반등 초기일 수도. 🥇 이상 매수 허용 (완화).")
         allow_buy = True
-        min_grade = 3  # 🥇 이상 (X1.5: 2026-12-04 완화)
+        min_grade = 3  # 🥇 이상
 
     return {
         "code": code, "label": label, "comment": comment,
@@ -137,7 +145,9 @@ def classify_regime(closes: List[float], name: str = "지수") -> Dict:
     }
 
 
-_SEVERITY = {"bull": 0, "correction": 1, "neutral": 2, "bear": 3, "unknown": 0}
+# 더 보수적인 쪽을 overall 로 채택. 숫자 클수록 보수적.
+# overheated 는 bull 보다 조심스러움 (과열), 하지만 correction/bear 보다는 덜 심각.
+_SEVERITY = {"bull": 0, "overheated": 1, "neutral": 2, "correction": 3, "bear": 4, "unknown": 0}
 
 
 def get_market_regime(api) -> Dict:
@@ -165,6 +175,10 @@ def get_market_regime(api) -> Dict:
 
     # overall regime 은 더 나쁜 쪽을 기준으로, 코멘트에 두 지수 상태 모두 표시
     overall = dict(worse)
+    # min_grade 는 양쪽 중 더 엄격한 값 (max) 채택 — 과열 보호 로직
+    # 예: 코스피 neutral(min_grade=3) + 코스닥 overheated(min_grade=4) → 과열 쪽 min_grade=4 사용
+    overall["min_grade"] = max(kospi.get("min_grade", 0), kosdaq.get("min_grade", 0))
+    overall["allow_buy"] = kospi.get("allow_buy", True) and kosdaq.get("allow_buy", True)
     overall["comment"] = (
         f"코스피 {kospi['label']} ({kospi.get('gap_vs_20ma', 0):+.1f}% vs 20MA) / "
         f"코스닥 {kosdaq['label']} ({kosdaq.get('gap_vs_20ma', 0):+.1f}% vs 20MA)\n"

@@ -539,6 +539,7 @@ class TelegramNotifier:
         kd = f"코스닥 {kosdaq.get('label','?')} ({kosdaq.get('gap_vs_20ma',0):+.1f}%)"
         advice_map = {
             "bull":       "✅ 평상시 매수 OK (🥇 이상)",
+            "overheated": "🔥 과열 피크 — 🏆만 매수 (과열 추격 자제, 조정 임박 가능)",
             "correction": "⚠️ 하락 중이지만 매수 기회 — 🏆 Best 4/4 만",
             "neutral":    "⚡ 반등 초기 — 🥇 이상 매수 허용 (완화)",
             "bear":       "🚨 폭락장 — 🏆 만 매수 + <b>보유 포지션 축소/손절 검토</b>",
