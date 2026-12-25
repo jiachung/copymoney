@@ -24,7 +24,7 @@ from buy_bot.kis_client import (
     get_account_balance, get_current_price_info,
     sell_market_order,
 )
-from buy_bot.notifier import notify
+from buy_bot.notifier import notify, notify_html
 from buy_bot.signals import load_candidates
 from buy_bot.storage import (
     active_holdings, active_positions, count_today, has_order_today,
@@ -230,7 +230,7 @@ def main() -> None:
     # 1.5) 분할 매도 제안 체크 (+X% 돌파 포지션에 N% 매도 권장 Telegram)
     try:
         from buy_bot.split_sell import check_and_notify as _split_sell_check
-        n = _split_sell_check(cfg, notify)
+        n = _split_sell_check(cfg, notify_html)
         if n:
             _log(f"[split-sell] {n}건 분할 매도 제안 발송")
     except Exception as e:
@@ -326,7 +326,7 @@ def main() -> None:
         from buy_bot.morning_report import send_morning_report_if_needed
         positions = active_positions(cfg.ORDERS_DB_PATH)
         send_morning_report_if_needed(
-            notify, regime, positions, cash, cfg.MORNING_STATE_PATH
+            notify_html, regime, positions, cash, cfg.MORNING_STATE_PATH
         )
     except Exception as e:
         _log(f"[morning] 리포트 처리 실패 (계속 진행): {e}")

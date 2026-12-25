@@ -27,29 +27,52 @@ class NoPositionError(RuntimeError):
     pass
 
 
+class KISUnreachableError(RuntimeError):
+    """KIS 서버 접근 불가 — 이 프로세스 내에서 재시도 중단."""
+    pass
+
+
+# 프로세스 내 토큰 캐시. 한 번 실패하면 이후 호출은 즉시 raise 해서
+# 보유 종목 수 × 10초 timeout 누적으로 10분 workflow timeout 걸리는 걸 방지.
+_TOKEN_STATE: dict = {"token": None, "failed": False}
+
+
 def _get_token() -> str:
+    if _TOKEN_STATE["failed"]:
+        raise KISUnreachableError("KIS 서버 접근 불가 (이 프로세스에서 재시도 중단)")
+    if _TOKEN_STATE["token"]:
+        return _TOKEN_STATE["token"]
+
     if TOKEN_CACHE_FILE.exists():
         try:
             cached = json.loads(TOKEN_CACHE_FILE.read_text())
             expires_at = datetime.fromisoformat(cached["expires_at"])
             if datetime.now() < expires_at - timedelta(minutes=10):
+                _TOKEN_STATE["token"] = cached["access_token"]
                 return cached["access_token"]
         except Exception:
             pass
 
-    res = requests.post(
-        f"{KIS_BASE_URL}/oauth2/tokenP",
-        json={
-            "grant_type": "client_credentials",
-            "appkey": KIS_APP_KEY,
-            "appsecret": KIS_APP_SECRET,
-        },
-        timeout=10,
-    ).json()
+    try:
+        res = requests.post(
+            f"{KIS_BASE_URL}/oauth2/tokenP",
+            json={
+                "grant_type": "client_credentials",
+                "appkey": KIS_APP_KEY,
+                "appsecret": KIS_APP_SECRET,
+            },
+            timeout=10,
+        ).json()
+    except requests.RequestException as e:
+        _TOKEN_STATE["failed"] = True
+        raise KISUnreachableError(f"KIS 토큰 엔드포인트 접근 불가: {e}")
 
     token = res.get("access_token")
     if not token:
-        raise RuntimeError(f"토큰 발급 실패: {res.get('msg1', res)}")
+        _TOKEN_STATE["failed"] = True
+        raise KISUnreachableError(f"토큰 발급 실패: {res.get('msg1', res)}")
+
+    _TOKEN_STATE["token"] = token
 
     expires_at = datetime.now() + timedelta(seconds=int(res.get("expires_in", 86400)))
     try:
