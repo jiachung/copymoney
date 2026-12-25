@@ -273,33 +273,45 @@ def main() -> None:
                 _log(f"지수 혼조 — 매수 티어 상향: min_grade {cfg.BOT_MIN_GRADE} → {regime_min_grade}")
 
     try:
-        # 1차: grade 만 통과 (주봉 상한 체크 전) — 로깅용
+        # 1차: grade 만 통과 (필터 체크 전) — 걸러진 종목 알림용
         all_graded = load_candidates(cfg.SIGNALS_DB_PATH, today, regime_min_grade)
-        # 2차: 주봉 상한 포함
+        # 2차: 주봉 상한 + 저항선 근접도 필터 포함
         candidates = load_candidates(
             cfg.SIGNALS_DB_PATH, today, regime_min_grade,
             max_weekly_gap_pct=cfg.BOT_MAX_WEEKLY_GAP_PCT,
+            min_resistance_dist_pct=cfg.BOT_MIN_RESISTANCE_DIST_PCT,
         )
     except Exception as e:
         _log(f"신호 로드 실패: {e}")
         notify(f"❌ [신호 로드 실패] {e}")
         return
 
-    # 주봉 과열로 걸러진 종목 알림
+    # 필터로 걸러진 종목 알림 (주봉 과열 or 저항선 근접)
     passed_codes = {s["code"] for s in candidates}
     for s in all_graded:
         if s["code"] in passed_codes:
             continue
         w = s.get("weekly_gap_pct")
+        rd = s.get("resistance_dist")
         name = s.get("name", "")
-        _log(f"[주봉 과열 스킵] {s['code']} {name} 주봉 5선위 {w:.1f}% > {cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%")
-        notify(
-            f"⚠️ [주봉 과열 스킵] {name} ({s['code']})\n"
-            f"주봉 5선위 {w:.1f}% > 상한 {cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%\n"
-            f"(일봉/VWAP/위험도 조건은 통과했지만 주봉 과열로 매수 안 함)"
-        )
+        code = s["code"]
+        if w is not None and w > cfg.BOT_MAX_WEEKLY_GAP_PCT:
+            _log(f"[주봉 과열 스킵] {code} {name} 주봉 5선위 {w:.1f}% > {cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%")
+            notify(
+                f"⚠️ [주봉 과열 스킵] {name} ({code})\n"
+                f"주봉 5선위 {w:.1f}% > 상한 {cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%\n"
+                f"(일봉/VWAP/위험도 조건은 통과했지만 주봉 과열로 매수 안 함)"
+            )
+        elif rd is not None and rd < cfg.BOT_MIN_RESISTANCE_DIST_PCT:
+            _log(f"[저항선 근접 스킵] {code} {name} 저항선까지 {rd:.1f}% < {cfg.BOT_MIN_RESISTANCE_DIST_PCT:.1f}%")
+            notify(
+                f"⚠️ [저항선 근접 스킵] {name} ({code})\n"
+                f"저항선까지 +{rd:.1f}% (하한 {cfg.BOT_MIN_RESISTANCE_DIST_PCT:.1f}%)\n"
+                f"(상승 여력 부족 — 12/23 포스코퓨처엠 패턴 재발 방지)"
+            )
 
-    _log(f"신호 후보 {len(candidates)}건 (grade ≥ {cfg.BOT_MIN_GRADE}, 주봉≤{cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%)")
+    _log(f"신호 후보 {len(candidates)}건 (grade ≥ {cfg.BOT_MIN_GRADE}, "
+         f"주봉≤{cfg.BOT_MAX_WEEKLY_GAP_PCT:.0f}%, 저항≥{cfg.BOT_MIN_RESISTANCE_DIST_PCT:.1f}%)")
     if not candidates:
         _log("매수 대상 없음 — 종료")
         return

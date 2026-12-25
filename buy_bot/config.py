@@ -50,7 +50,12 @@ BOT_LIMIT_PRICE_MARGIN = float(os.getenv("BOT_LIMIT_PRICE_MARGIN", "1.002"))
 BOT_MIN_GRADE          = int(os.getenv("BOT_MIN_GRADE", "3"))
 # 주봉 5선 이격도 상한 (%): 이보다 멀면 과열로 간주해 매수 스킵.
 # 데이터 분석(2026-10-22): 20-30% 구간 승률 40% / 5일 -7.85%, HT로보틱스 35.8% 급락 사례.
+# 2026-12-26 재분석: 10일 기준 10-20% 구간 홈런(+20%)율 5% 로 유의미 → 상한 유지.
 BOT_MAX_WEEKLY_GAP_PCT = float(os.getenv("BOT_MAX_WEEKLY_GAP_PCT", "20.0"))
+
+# 저항선까지 최소 거리 (%): 미만이면 상승 여력 없다고 보고 매수 스킵.
+# 12/23 포스코퓨처엠 손절 (-7.3%) 케이스: 매수 시점 저항선 2.88% 였음.
+BOT_MIN_RESISTANCE_DIST_PCT = float(os.getenv("BOT_MIN_RESISTANCE_DIST_PCT", "3.0"))
 # 지수 regime 필터 사용 여부. 기본 ON.
 # 🔴 약세 → 매수 전면 중단
 # 🟡 혼조 → 🏆 Best 4/4 만 매수

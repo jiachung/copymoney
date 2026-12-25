@@ -38,13 +38,17 @@ def parse_weekly_gap(weekly_signal: str | None) -> float | None:
 
 def load_candidates(db_path: str, today: str | None = None,
                     min_grade: int = 3,
-                    max_weekly_gap_pct: float | None = None) -> list[dict[str, Any]]:
+                    max_weekly_gap_pct: float | None = None,
+                    min_resistance_dist_pct: float | None = None,
+                    ) -> list[dict[str, Any]]:
     """오늘 신호 중 grade >= min_grade만 반환. 티어 → 강도 순 정렬.
 
     today: YYYY-MM-DD (None이면 로컬 오늘).
     각 종목은 당일 가장 최신 run_at 신호 하나만 선택 (여러 번 재발사된 경우).
     max_weekly_gap_pct: 주봉 5선 이격도 상한 (%). 초과하면 제외.
-                       None 이면 체크 안 함.
+    min_resistance_dist_pct: 저항선까지 최소 거리 (%). 미만이면 제외
+                             (상승 여력 없이 저항선 근접 매수 방지).
+    둘 다 None 이면 체크 안 함.
     """
     if today is None:
         today = date.today().isoformat()
@@ -77,6 +81,10 @@ def load_candidates(db_path: str, today: str | None = None,
         if max_weekly_gap_pct is not None:
             w = s["weekly_gap_pct"]
             if w is not None and w > max_weekly_gap_pct:
+                return False
+        if min_resistance_dist_pct is not None:
+            rd = s.get("resistance_dist")
+            if rd is not None and rd < min_resistance_dist_pct:
                 return False
         # 2026-12-03: 골든크로스 "임박" 신호는 매수 대상 X (알림/관찰만)
         if "임박" in (s.get("daily_signal") or ""):
